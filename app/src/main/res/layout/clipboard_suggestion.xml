@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/koe_recortes"
+    android:orientation="horizontal"
+    android:gravity="center"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent"
+    tools:ignore="RtlSymmetry">
+    <HorizontalScrollView
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="match_parent"
+        android:fillViewport="false"
+        android:scrollbars="none">
+        <LinearLayout
+            android:id="@+id/clipboard_suggestion_chips"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="6dp"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+    <ImageView
+        android:id="@+id/clipboard_suggestion_close"
+        android:contentDescription="@string/spoken_clipboard_suggestion"
+        android:src="@drawable/ic_close"
+        android:layout_width="44dp"
+        android:layout_height="match_parent"
+        android:scaleType="centerInside"
+        android:padding="10dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:gravity="center" />
+
+</LinearLayout>

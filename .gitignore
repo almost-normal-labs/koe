@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+keystore.properties
+*.jks
+*.p12
+*.keystore
+.idea/
+app/src/personal/
+app/src/neuronal/
+app/src/main/assets/dicts/*.dict
+/*.apk

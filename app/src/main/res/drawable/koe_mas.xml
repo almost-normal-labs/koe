@@ -1,0 +1,4 @@
+<!-- Dibujado para koe. | SPDX-License-Identifier: GPL-3.0-only -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="26.6dp" android:height="26.6dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M15.70,32 a3.3,3.3 0 1,0 6.6,0 a3.3,3.3 0 1,0 -6.6,0 M28.70,32 a3.3,3.3 0 1,0 6.6,0 a3.3,3.3 0 1,0 -6.6,0 M41.70,32 a3.3,3.3 0 1,0 6.6,0 a3.3,3.3 0 1,0 -6.6,0" android:fillColor="#FFFFFF"/>
+</vector>

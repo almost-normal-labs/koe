@@ -1,0 +1,6 @@
+<!-- El logo sin su cuadro, para el icono adaptable y el de un solo color. | SPDX-License-Identifier: GPL-3.0-only -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+<group android:translateX="18" android:translateY="18" android:scaleX=".72" android:scaleY=".72">
+<path android:strokeColor="#F6F1E8" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M30,27Q50,31 70,26Q67,34 59,39M29,56C20,69 32,74 50,74Q63,74 74,69"/>
+</group>
+</vector>

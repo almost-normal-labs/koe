@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-License-Identifier: GPL-3.0-only
+    koe.: tarjetas de la misma altura; el alfiler y la marca van encima, en las esquinas
+-->
+<FrameLayout
+        xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="match_parent"
+        android:layout_height="88dp">
+
+    <!-- Provide audio and haptic feedback by ourselves based on the keyboard settings.
+         We just need to ignore the system's audio and haptic feedback settings. -->
+    <FrameLayout
+        android:id="@+id/clipboard_entry_image_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/clipboard_image_bg"
+        android:clipToOutline="true"
+        android:visibility="gone">
+
+        <ImageView
+                android:id="@+id/clipboard_entry_image"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
+    </FrameLayout>
+
+    <TextView
+            android:id="@+id/clipboard_entry_content"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="8dp"
+            android:hapticFeedbackEnabled="false"
+            android:soundEffectsEnabled="false"
+            android:ellipsize="end"
+            android:maxLines="4"/>
+
+    <View
+        android:id="@+id/clipboard_entry_selected_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <ImageView
+            android:id="@+id/clipboard_entry_select_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="6dp"
+            android:visibility="gone"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"/>
+
+    <ImageView
+            android:id="@+id/clipboard_entry_pinned_icon"
+            android:contentDescription="@string/clipboard_history_pinned_first"
+            android:layout_width="@dimen/config_clipboard_pinned_icon_size"
+            android:layout_height="@dimen/config_clipboard_pinned_icon_size"
+            android:layout_gravity="bottom|start"
+            android:layout_margin="6dp"/>
+</FrameLayout>

@@ -1,0 +1,5 @@
+<!-- «Ko»: こ, la primera letra de koe, en dos trazos. | SPDX-License-Identifier: GPL-3.0-only -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="34dp" android:height="34dp" android:viewportWidth="100" android:viewportHeight="100">
+<path android:fillColor="#D9472C" android:pathData="M28,0h44a28,28 0 0 1 28,28v44a28,28 0 0 1 -28,28h-44a28,28 0 0 1 -28,-28v-44a28,28 0 0 1 28,-28z"/>
+<path android:strokeColor="#F6F1E8" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M30,27Q50,31 70,26Q67,34 59,39M29,56C20,69 32,74 50,74Q63,74 74,69"/>
+</vector>
