@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.TouchOffsetTracker
 import helium314.keyboard.latin.BuildConfig
 import helium314.keyboard.latin.DictionaryFacilitatorImpl
 import helium314.keyboard.latin.SuggestedWords
@@ -14,7 +16,37 @@ import helium314.keyboard.latin.settings.SettingsValues
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
+internal data class SpatialCandidate(val word: String, val jointScore: Float, val flags: Int) {
+    val isSplit get() = flags and 1 != 0
+    val isAccentOnly get() = flags and 2 != 0
+    val hasEdits get() = flags and 4 != 0
+}
+
+internal data class SpatialDecodeResult(val autoCommit: Boolean, val margin: Float,
+    val candidates: List<SpatialCandidate>)
+
+internal data class AccidentalSpaceMerge(val replacement: String, val margin: Float)
+
+internal fun parseSpatial(rows: Array<String>): SpatialDecodeResult? {
+    val header = rows.firstOrNull()?.split('\t') ?: return null
+    if (header.size != 2 || header[0] !in listOf("0", "1")) return null
+    val margin = header[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+    // Never transfer the commit bit to a runner-up after a malformed winning row.
+    val candidates = rows.drop(1).map {
+        val fields = it.split('\t')
+        if (fields.size != 3) return null
+        SpatialCandidate(fields[0], fields[1].toFloatOrNull()?.takeIf(Float::isFinite) ?: return null,
+            fields[2].toIntOrNull() ?: return null)
+    }
+    return SpatialDecodeResult(header[0] == "1", margin, candidates)
+}
+
 internal interface NeuralScorer {
+    fun syncKeyboardGeometry(keyboard: Keyboard, orientation: Int, tracker: TouchOffsetTracker?) {}
+    fun decodeTypingSpatialCached(contextTokens: List<String>, typedLower: String, tapX: FloatArray,
+        tapY: FloatArray, maxResults: Int = 6): SpatialDecodeResult? = null
+    fun requestAccidentalSpaceMerge(contextBeforePrev: List<String>, prevWord: String, nextWord: String,
+        callback: (AccidentalSpaceMerge?) -> Unit) = callback(null)
     fun prefetchContext(tokens: List<String>)
     fun scoreCandidatesCached(contextTokens: List<String>, candidates: List<String>): FloatArray?
     fun completePrefixCached(contextTokens: List<String>, prefixLower: String, limit: Int = 5): List<Pair<String, Float>>
@@ -74,6 +106,12 @@ internal class PredictorLocal(private val context: Context) : NeuralScorer {
     private external fun predict(tokens: Array<String>): Array<String>
 
     private external fun predictScored(tokens: Array<String>, limit: Int): Array<String>?
+    private external fun setKeyboardGeometry(codePoints: IntArray, cx: FloatArray, cy: FloatArray,
+        kw: FloatArray, kh: FloatArray, biasX: FloatArray, biasY: FloatArray, stdX: FloatArray, stdY: FloatArray)
+    private external fun decodeTypingSpatial(contextTokens: Array<String>, typedLower: String,
+        tapX: FloatArray, tapY: FloatArray, cachedOnly: Boolean, maxResults: Int): Array<String>?
+    private external fun evaluateAccidentalSpace(contextBeforePrev: Array<String>, prevLower: String,
+        nextLower: String): String?
     private external fun prefetch(tokens: Array<String>)
     private external fun scoreCandidates(contextTokens: Array<String>, candidates: Array<String>, cachedOnly: Boolean): FloatArray?
     private external fun completePrefix(contextTokens: Array<String>, prefixLower: String, fold: Boolean,
@@ -91,8 +129,60 @@ internal class PredictorLocal(private val context: Context) : NeuralScorer {
         }
     }
 
+    private var lastKeyboard: Keyboard? = null
+    private var lastOrientation = 0
+    private var lastRevision = -1L
+
+    @Synchronized
+    override fun syncKeyboardGeometry(keyboard: Keyboard, orientation: Int, tracker: TouchOffsetTracker?) {
+        if (!loaded || failed) return
+        val revision = tracker?.revision ?: -1L
+        if (keyboard === lastKeyboard && orientation == lastOrientation && revision == lastRevision) return
+        val keys = keyboard.sortedKeys.filter {
+            it.code in 0..255 && it.code.toChar().lowercaseChar() in "abcdefghijklmnopqrstuvwxyzñ" &&
+                it.width > 0 && it.height > 0
+        }
+        if (keys.isEmpty()) return
+        val n = keys.size
+        val codes = IntArray(n) { keys[it].code.toChar().lowercaseChar().code }
+        val offsets = codes.map { tracker?.offset(orientation, it) }
+        nativeOrNull {
+            setKeyboardGeometry(codes,
+                FloatArray(n) { keys[it].x + keys[it].width / 2f },
+                FloatArray(n) { keys[it].y + keys[it].height / 2f },
+                FloatArray(n) { keys[it].width.toFloat() }, FloatArray(n) { keys[it].height.toFloat() },
+                FloatArray(n) { offsets[it]?.x ?: 0f }, FloatArray(n) { offsets[it]?.y ?: 0f },
+                FloatArray(n) { offsets[it]?.stdX ?: .36f }, FloatArray(n) { offsets[it]?.stdY ?: .30f })
+            lastKeyboard = keyboard
+            lastOrientation = orientation
+            lastRevision = revision
+        }
+    }
+
+    override fun decodeTypingSpatialCached(contextTokens: List<String>, typedLower: String,
+        tapX: FloatArray, tapY: FloatArray, maxResults: Int): SpatialDecodeResult? =
+        if (!loaded || maxResults <= 0) null else nativeOrNull {
+            decodeTypingSpatial(contextTokens.toTypedArray(), typedLower, tapX, tapY, true, maxResults)
+                ?.let(::parseSpatial)
+        }
+
+    override fun requestAccidentalSpaceMerge(contextBeforePrev: List<String>, prevWord: String,
+        nextWord: String, callback: (AccidentalSpaceMerge?) -> Unit) {
+        val epoch = session.get()
+        worker.execute {
+            if (epoch != session.get()) return@execute
+            val result = if (!loaded) null else nativeOrNull {
+                val line = evaluateAccidentalSpace(contextBeforePrev.toTypedArray(), prevWord, nextWord)
+                    ?: return@nativeOrNull null
+                val margin = line.substringAfter('\t', "").toFloatOrNull() ?: return@nativeOrNull null
+                if (margin.isFinite()) AccidentalSpaceMerge(line.substringBefore('\t'), margin) else null
+            }
+            ui.post { if (epoch == session.get()) callback(result) }
+        }
+    }
+
     override fun prefetchContext(tokens: List<String>) {
-        if (!BuildConfig.NEURONAL || failed || tokens.isEmpty()) return
+        if (!BuildConfig.NEURONAL || failed) return
         val epoch = session.get()
         worker.execute {
             if (epoch == session.get()) nativeOrNull {

@@ -1,7 +1,10 @@
 package helium314.keyboard.latin.inputlogic
 
 internal data class PendingWord(val contextBefore: List<String>, val typedWord: String,
-    val committedWord: String, val alternatives: List<String>, val separator: String)
+    val committedWord: String, val alternatives: List<String>, val separator: String,
+    val protected: Boolean = false) {
+    fun eligible() = !protected && spanishWord(typedWord) && spanishWord(committedWord)
+}
 
 // All state and editor callbacks are confined to the IME thread.
 internal class RetrospectiveCorrector(
@@ -36,7 +39,39 @@ internal class RetrospectiveCorrector(
         val ticket = generation
         val prev = pending
         pending = word
-        if (prev == null || prev.alternatives.isEmpty()) return
+        if (prev == null || !prev.eligible() || !word.eligible()) return
+        if (prev.separator != " ") {
+            scorePrevious(prev, word, cursorAfterSeparator, ticket)
+            return
+        }
+        scorer.requestAccidentalSpaceMerge(prev.contextBefore, prev.committedWord.lowercase(),
+            word.committedWord.lowercase()) { merge ->
+            if (ticket != generation) return@requestAccidentalSpaceMerge
+            if (merge == null || !mergePair(prev, word, merge.replacement, cursorAfterSeparator))
+                scorePrevious(prev, word, cursorAfterSeparator, ticket)
+        }
+    }
+
+    private fun mergePair(prev: PendingWord, word: PendingWord, replacement: String, cursor: Int): Boolean {
+        val parts = replacement.lowercase().split(' ')
+        if (parts.size !in 1..2 || !parts.all { spanishWord(it) && valid(it) }) return false
+        val original = prev.committedWord + prev.separator + word.committedWord
+        val typed = prev.typedWord + prev.separator + word.typedWord
+        val corrected = sameCase(replacement, prev.committedWord)
+        if (original.equals(corrected, true) || reverted(original, corrected) || reverted(typed, corrected) ||
+            !replace(original, corrected, word.separator, cursor)) return false
+        val last = corrected.substringAfterLast(' ')
+        pending = PendingWord((prev.contextBefore + parts.dropLast(1)).takeLast(12), last, last,
+            emptyList(), word.separator)
+        undo = {
+            replace(corrected, original, word.separator, cursor + corrected.length - original.length)
+                .also { if (it) record(original, corrected) }
+        }
+        return true
+    }
+
+    private fun scorePrevious(prev: PendingWord, word: PendingWord, cursorAfterSeparator: Int, ticket: Long) {
+        if (prev.alternatives.isEmpty()) return
         val options = listOf(prev.committedWord.lowercase()) + prev.alternatives.take(3).map { it.lowercase() }
         scorer.requestRetrospectiveScore(prev.contextBefore, options, word.committedWord.lowercase()) { scores ->
             if (ticket != generation || scores == null || scores.size != options.size ||

@@ -162,6 +162,12 @@ class InputLogic(
         TouchOffsetTracker.configure(mLatinIME, false)
     }
 
+    // Single tokens are checked by typingPredictionAllowed. A phrase can also be
+    // blacklisted as a whole even when each token is individually allowed.
+    private fun rejectedTypingCorrection(typed: String, candidate: String) =
+        RevertedCorrectionHistory.isRecentlyReverted(typed, candidate) ||
+            (' ' in candidate && mDictionaryFacilitator.isBlacklisted(candidate))
+
     private fun replacePrevious(old: String, new: String, suffix: String, cursor: Int): Boolean {
         val s = Settings.getValues()
         if (!predictionEnabled(s) || !s.mUsePersonalizedDicts || !s.mAutoCorrectEnabled ||
@@ -222,9 +228,8 @@ class InputLogic(
             tokens.lastOrNull() == chosen.lowercase()) {
             val engine = retrospective ?: RetrospectiveCorrector(predictor, { w ->
                 val current = Settings.getValues()
-                predictionEnabled(current) && dict.isValidSpellingWord(w) && !dict.isBlacklisted(w) &&
-                    dict.predictionAllowed(w, current.mBlockPotentiallyOffensive)
-            }, RevertedCorrectionHistory::isRecentlyReverted, { a, b -> RevertedCorrectionHistory.record(a, b) },
+                predictionEnabled(current) && dict.typingPredictionAllowed(w, current.mBlockPotentiallyOffensive)
+            }, ::rejectedTypingCorrection, { a, b -> RevertedCorrectionHistory.record(a, b) },
                 ::replacePrevious).also { retrospective = it }
             val candidates = (0 until shown.size()).map { shown.getInfo(it) }
             val protected = shown.mTypedWordInfo.protectedWord() ||
@@ -233,7 +238,7 @@ class InputLogic(
                 .filter { !it.protectedWord() && !it.mWord.equals(chosen, true) &&
                     !it.isKindOf(SuggestedWords.SuggestedWordInfo.KIND_COMPLETION) && closeWord(chosen, it.mWord) }
                 .map { it.mWord.lowercase() }.distinct().take(3)
-            engine.commit(PendingWord(tokens.dropLast(1), typed, chosen, alternatives, separator),
+            engine.commit(PendingWord(tokens.dropLast(1), typed, chosen, alternatives, separator, protected),
                 mConnection.expectedSelectionEnd + separator.length)
         } else retrospective?.clear()
         predictor.prefetchContext(neuralContext)
@@ -243,6 +248,7 @@ class InputLogic(
         if (BuildConfig.NEURONAL) {
             clearNeuralState()
             PredictorLocal.reset()
+            if (predictionEnabled(settingsValues)) predictor.prefetchContext(emptyList())
             TouchOffsetTracker.configure(mLatinIME, predictionEnabled(settingsValues) && settingsValues.mUsePersonalizedDicts)
         }
         mCapsLockFromRecapitalize = false
@@ -2722,13 +2728,16 @@ class InputLogic(
         )
         val palabra = mWordComposer.copiaParaBuscar()
         val contexto = getNgramContextFromNthPreviousWordForSuggestion(settingsValues.mSpacingAndPunctuations, 2)
+        val neural = if (predictionEnabled(settingsValues))
+            NeuralAutocorrect(predictor, neuralContext, ::rejectedTypingCorrection) else null
         val turno = ++mBusqueda
         buscandoSugerencias = true
         mInputLogicHandler.getSuggestedWords {
             val halladas = try {
                 mSuggest.getSuggestedWords(
                     palabra, contexto, keyboard, settingsValues.mSettingsValuesForSuggestion,
-                    settingsValues.mAutoCorrectEnabled, inputStyle, SuggestedWords.NOT_A_SEQUENCE_NUMBER
+                    settingsValues.mAutoCorrectEnabled, inputStyle, SuggestedWords.NOT_A_SEQUENCE_NUMBER,
+                    neural
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Error fetching suggested words, using empty words instead", e)
@@ -3489,8 +3498,8 @@ class InputLogic(
                 settingsValues.mSettingsValuesForSuggestion,
                 settingsValues.mAutoCorrectEnabled,
                 inputStyle, sequenceNumber,
-                if (predictionEnabled(settingsValues) && neuralContext.isNotEmpty())
-                    NeuralAutocorrect(predictor, neuralContext) else null
+                if (predictionEnabled(settingsValues))
+                    NeuralAutocorrect(predictor, neuralContext, ::rejectedTypingCorrection) else null
             )
             callback.onGetSuggestedWords(suggestedWords)
         } catch (e: Exception) {

@@ -1048,6 +1048,32 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         if (usesPersonalizedDicts) sessionWordBoost?.completionAfter(previous)?.takeUnless { isBlacklisted(it) }
         else null
 
+    // A neural vocabulary entry (clean MX/LATAM + everyday English) can be absent from main_es.dict.
+    // Always respect the blacklist and offensive flags in any initialized dictionary that contains it.
+    internal fun typingPredictionAllowed(word: String, filter: Boolean): Boolean {
+        if (isBlacklisted(word)) return false
+        if (!filter) return true
+        val spanish = dictionaryGroups.firstOrNull { it.locale.language == "es" }
+            ?.getDict(Dictionary.TYPE_MAIN)
+        if (spanish != null && spanish.isInDictionary(word)) {
+            return predictionAllowed(word, true)
+        }
+        for (group in dictionaryGroups) {
+            if (group.locale.language == "es") continue
+            val main = group.getDict(Dictionary.TYPE_MAIN) ?: continue
+            if (main.isInDictionary(word)) {
+                return if (main is helium314.keyboard.latin.dictionary.DictionaryCollection) {
+                    main.safeForPrediction(word)
+                } else {
+                    main.isValidWord(word) && main.getWordProperty(word, false)?.let {
+                        !it.mIsNotAWord && !it.mIsPossiblyOffensive
+                    } == true
+                }
+            }
+        }
+        return true
+    }
+
     internal fun predictionAllowed(word: String, filter: Boolean): Boolean {
         if (isBlacklisted(word)) return false
         val main = dictionaryGroups.firstOrNull { it.locale.language == "es" }

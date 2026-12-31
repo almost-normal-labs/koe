@@ -9,6 +9,7 @@ import android.text.TextUtils
 import android.util.LruCache
 import com.android.inputmethod.latin.utils.BinaryDictionaryUtils
 import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.TouchOffsetTracker
 import helium314.keyboard.latin.BuildConfig
 import helium314.keyboard.latin.SuggestedWords.SuggestedWordInfo
 import helium314.keyboard.latin.calculator.MathEvaluator
@@ -147,8 +148,20 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             !dict.isBlacklisted(w) && dict.predictionAllowed(w, Settings.getValues().mBlockPotentiallyOffensive)
         val contextual = neural?.takeUnless { sureCorrection || wordComposer.isResumed() ||
             isDeveloperTokenOrSpecialSyntax(capitalizedTypedWord) || typedWordFirstOccurrenceWordInfo?.protectedWord() == true }
-        val neuralCorrection = contextual?.rerankTypingCandidates(capitalizedTypedWord, typedWordFirstOccurrenceWordInfo,
-            suggestionsContainer, ::allowedWord) == true
+        val neuralCorrection = if (contextual != null && dict != null && typedWordString.isNotEmpty()) {
+            val settings = Settings.getValues()
+            contextual.syncKeyboardGeometry(keyboard, settings.mDisplayOrientation, TouchOffsetTracker.active)
+            val points = wordComposer.getInputPointers()
+            fun coordinates(values: IntArray) = FloatArray(typedWordString.length) { i ->
+                if (i >= points.pointerSize || values[i] == Constants.NOT_A_COORDINATE) -1f else values[i].toFloat()
+            }
+            contextual.rerankTypingCandidates(capitalizedTypedWord, typedWordFirstOccurrenceWordInfo,
+                suggestionsContainer, coordinates(points.xCoordinates), coordinates(points.yCoordinates),
+                Dictionary.PhonyDictionary(Dictionary.TYPE_MAIN, dict.mainLocale),
+                !settings.mDisableMultiWordSuggestions) { w ->
+                dict.typingPredictionAllowed(w, settings.mBlockPotentiallyOffensive)
+            }
+        } else false
         val (allowsToBeAutoCorrected, hasAutoCorrection) = shouldBeAutoCorrected(
             trailingSingleQuotesCount,
             capitalizedTypedWord,
@@ -368,9 +381,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             //  i guess then not mAutoCorrectionEnabledPerUserSettings should be read, but rather some isAutocorrectEnabled()
             // If the word does not allow to be auto-corrected, then we don't auto-correct.
             || !allowsToBeAutoCorrected // If we are doing prediction, then we never auto-correct of course
-            || !wordComposer.isComposingWord() // If we don't have suggestion results, we can't evaluate the first suggestion
-            // for auto-correction
-            || suggestionResults.isEmpty() // If the word has digits, we don't auto-correct because it's likely the word
+            || !wordComposer.isComposingWord()
+            || (suggestionResults.isEmpty() && (!sureCorrection || firstSuggestionInContainer == null))
+            // If the word has digits, we don't auto-correct because it's likely the word
             // was type with a lot of care, unless the user wants it
             || (wordComposer.hasDigits() && !Settings.getValues().mAutoCorrectWordsWithNumbers && !sureCorrection)
             // If the word is mostly caps, we never auto-correct because this is almost

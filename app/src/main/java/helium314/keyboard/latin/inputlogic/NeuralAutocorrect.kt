@@ -1,5 +1,7 @@
 package helium314.keyboard.latin.inputlogic
 
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.TouchOffsetTracker
 import helium314.keyboard.latin.SuggestedWords.SuggestedWordInfo as Info
 import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.utils.RevertedCorrectionHistory
@@ -28,7 +30,8 @@ internal fun closeWord(a: String, b: String): Boolean {
     if (minOf(x.length, y.length) < 3) return false
     val i = x.commonPrefixWith(y).length
     return when (x.length - y.length) {
-        0 -> x.drop(i + 1) == y.drop(i + 1)
+        0 -> x.drop(i + 1) == y.drop(i + 1) ||
+            (i + 1 < x.length && x[i] == y[i + 1] && x[i + 1] == y[i] && x.drop(i + 2) == y.drop(i + 2))
         1 -> x.drop(i + 1) == y.drop(i)
         -1 -> x.drop(i) == y.drop(i + 1)
         else -> false
@@ -40,6 +43,42 @@ internal class NeuralAutocorrect(
     private val contextTokens: List<String>,
     private val reverted: (String, String) -> Boolean = RevertedCorrectionHistory::isRecentlyReverted
 ) {
+    fun syncKeyboardGeometry(keyboard: Keyboard, orientation: Int, tracker: TouchOffsetTracker?) =
+        scorer.syncKeyboardGeometry(keyboard, orientation, tracker)
+
+    fun rerankTypingCandidates(typed: String, typedInfo: Info?, candidates: MutableList<Info>,
+        tapX: FloatArray, tapY: FloatArray, source: Dictionary, allowSplits: Boolean,
+        valid: (String) -> Boolean): Boolean {
+        if (!spanishWord(typed) || typedInfo?.protectedWord() == true ||
+            candidates.firstOrNull()?.protectedWord() == true) return false
+        val spatial = scorer.decodeTypingSpatialCached(contextTokens, typed.lowercase(), tapX, tapY)
+            ?: return rerankTypingCandidates(typed, typedInfo, candidates, valid)
+        // Preserve LatinIME's first candidate and its score for ordinary threshold checks.
+        var index = minOf(1, candidates.size)
+        var committed = false
+        for ((rank, candidate) in spatial.candidates.withIndex()) {
+            val word = candidate.word.lowercase()
+            val parts = word.split(' ')
+            if (parts.size != (if (candidate.isSplit) 2 else 1) || candidate.isSplit && !allowSplits ||
+                typed.equals(word, true) || reverted(typed, word) ||
+                !parts.all { spanishWord(it) && valid(it) }) continue
+            val promote = rank == 0 && spatial.autoCommit
+            val existing = candidates.indexOfFirst { it.mWord.equals(word, true) }
+            if (existing >= 0) {
+                if (!promote || candidates[existing].protectedWord()) continue
+                candidates.removeAt(existing)
+            }
+            val info = Info(sameCase(word, typed), "", if (promote) Info.MAX_SCORE else 1,
+                Info.KIND_CORRECTION, source, Info.NOT_AN_INDEX, Info.NOT_A_CONFIDENCE)
+            if (promote) {
+                candidates.add(0, info)
+                committed = true
+                index = 1
+            } else candidates.add(index++, info)
+        }
+        return committed
+    }
+
     // Only a verified winner may bypass LatinIME's veto for a valid typed word.
     fun rerankTypingCandidates(typed: String, typedInfo: Info?, candidates: MutableList<Info>,
                                valid: (String) -> Boolean): Boolean {
