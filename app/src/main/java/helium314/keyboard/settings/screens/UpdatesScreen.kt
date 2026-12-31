@@ -190,12 +190,11 @@ fun UpdatesScreen(
                             ) {
                                 Button(
                                     onClick = {
-                                        val intent = Intent(Intent.ACTION_VIEW, Links.GITHUB_RELEASES_PAGE.toUri())
-                                        context.startActivity(intent)
+                                        AppUpdatesManager.download(context, latestVersionTag)
                                     },
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(stringResource(R.string.updates_view_release), fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.koe_install_update), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

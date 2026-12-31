@@ -448,11 +448,36 @@ private fun Novedades(asistente: Boolean) {
     val ctx = LocalContext.current
     val p = ctx.prefs()
     var ver by rememberSaveable { mutableStateOf(false) }
+    var available by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         val veces = p.getInt("settings_open_count", 0)
         if (p.getInt(Settings.PREF_LAST_WHATS_NEW_VERSION, 0) < BuildConfig.VERSION_CODE && veces > 0) ver = true
         p.edit { putInt(Settings.PREF_LAST_WHATS_NEW_VERSION, BuildConfig.VERSION_CODE); putInt("settings_open_count", veces + 1) }
+    }
+    LaunchedEffect(asistente, ver) {
+        if (asistente || ver || !p.getBoolean(AppUpdatesManager.PREF_AUTO_CHECK, true)) return@LaunchedEffect
         AppUpdatesManager.checkUpdatesIfNeeded(ctx)
+        val tag = AppUpdatesManager.getAppLatestVersion(ctx)
+        if (tag != null && AppUpdatesManager.hasAppUpdate(ctx) &&
+            System.currentTimeMillis() >= p.getLong("koe_snooze_$tag", 0L)) available = tag
     }
     if (ver && !asistente) WhatsNewDialog(onDismissRequest = { ver = false })
+    if (!ver && !asistente) available?.let { tag ->
+        fun close() {
+            p.edit { putLong("koe_snooze_$tag", System.currentTimeMillis() + 86_400_000L) }
+            available = null
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { close() },
+            title = { Text(stringResource(R.string.koe_new_release, tag)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { close(); AppUpdatesManager.download(ctx, tag) }) {
+                    Text(stringResource(R.string.koe_install_update))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { close() }) { Text(stringResource(R.string.koe_later)) }
+            }
+        )
+    }
 }

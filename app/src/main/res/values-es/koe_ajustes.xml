@@ -49,8 +49,8 @@
     <string name="koe_complementos">Complementos</string>
     <string name="koe_espacio">Espacio usado</string>
     <string name="koe_d_espacio">Diccionarios, voz y demás descargas</string>
-    <string name="koe_actualizar">Actualizar complementos</string>
-    <string name="koe_d_actualizar">No incluye a koe.</string>
+    <string name="koe_actualizar">Actualizaciones</string>
+    <string name="koe_d_actualizar">koe. y complementos</string>
     <string name="koe_avanzado">Avanzado</string>
     <string name="koe_d_avanzado2">Teclado físico y automatización</string>
     <string name="koe_acerca">Acerca de koe.</string>
@@ -80,6 +80,7 @@
     <string name="koe_ini_d2">Elige tu estilo y prueba.</string>
     <string name="koe_ini_luego">Ahora no</string>
     <string name="koe_ini_ajustes">Ver ajustes</string>
-    <string name="koe_private_updates">Buscar actualizaciones</string>
-    <string name="koe_private_version">Versión %1$s · GitHub privado</string>
+    <string name="koe_install_update">Actualizar</string>
+    <string name="koe_later">Más tarde</string>
+    <string name="koe_new_release">Hay una nueva versión de koe. (%1$s).</string>
 </resources>

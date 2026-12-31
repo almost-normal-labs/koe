@@ -209,6 +209,17 @@ object AppUpdatesManager {
         return false
     }
 
+    fun download(context: Context, tag: String) {
+        if (!tag.matches(Regex("""v[0-9]+([.][0-9]+){1,2}"""))) return
+        val version = tag.drop(1)
+        val url = "https://github.com/almost-normal-labs/koe/releases/download/$tag/koe-$version.apk"
+        try {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, Links.GITHUB_RELEASES_PAGE, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     suspend fun checkUpdatesIfNeeded(context: Context) {
         if (BuildConfig.FLAVOR != "standard") return
         val prefs = context.prefs()
@@ -223,6 +234,14 @@ object AppUpdatesManager {
         if (now - lastCheck >= intervalMs) {
             if (!NetworkUtils.isNetworkAvailable(context)) return
             checkAllUpdates(context)
+        } else if (!BuildConfig.NEURONAL && !prefs.contains(PREF_FREQUENCY) &&
+            now - prefs.getLong("koe_app_check", 0L) >= 900_000L) {
+            // Frequent foreground checks only query koe., never the add-ons.
+            val tag = withContext(Dispatchers.IO) { fetchLatestTag(Links.GITHUB_RELEASES_API) }
+            if (tag != null) {
+                prefs.edit { putString(PREF_APP_LATEST_TAG, tag); putLong("koe_app_check", now) }
+                _updateState.value++
+            }
         }
     }
 
@@ -244,7 +263,7 @@ object AppUpdatesManager {
             val appTag = appCheck?.await()
             val success = if (BuildConfig.NEURONAL) latestTags.any { it.second != null } else appTag != null
             context.prefs().edit {
-                if (appTag != null) putString(PREF_APP_LATEST_TAG, appTag)
+                if (appTag != null) { putString(PREF_APP_LATEST_TAG, appTag); putLong("koe_app_check", System.currentTimeMillis()) }
                 if (success)
                     putLong(PREF_LAST_CHECK, System.currentTimeMillis())
                 for ((plugin, tag) in latestTags) {
@@ -283,7 +302,16 @@ object AppUpdatesManager {
             if (conn.responseCode == 200) {
                 val response = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(response)
-                json.optString("tag_name", "").trim().ifEmpty { null }
+                val tag = json.optString("tag_name", "").trim()
+                if (apiUrl == Links.GITHUB_RELEASES_API) {
+                    if (json.optBoolean("draft") || json.optBoolean("prerelease") ||
+                        !tag.matches(Regex("""v[0-9]+([.][0-9]+){1,2}"""))) return null
+                    val assets = json.optJSONArray("assets") ?: return null
+                    if ((0 until assets.length()).none {
+                        assets.getJSONObject(it).optString("name") == "koe-${tag.drop(1)}.apk"
+                    }) return null
+                }
+                tag.ifEmpty { null }
             } else null
         } catch (e: Exception) {
             Log.w(TAG, "Failed to check update from $apiUrl: ${e.message}")
