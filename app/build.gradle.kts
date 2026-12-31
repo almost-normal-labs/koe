@@ -38,8 +38,8 @@ android {
         minSdk = 34
         targetSdk = 35
         // base: LeanType 4.4.6
-        versionCode = 5010
-        versionName = "0.9"
+        versionCode = 5011
+        versionName = "0.9.1"
 
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         

@@ -175,6 +175,15 @@ public final class Dictado {
             if (!cerrado && s.equals(ultimoCrudo)) return null;
             ultimoCrudo = s;
 
+            // Enviar puede vaciar el campo antes de que llegue el aviso de selección.
+            if (cerrado && tieneTexto()) {
+                final CharSequence antes = ic.getTextBeforeCursor(1, 0);
+                if (antes != null && antes.length() == 0) {
+                    reiniciar();
+                    return null;
+                }
+            }
+
             if (contextoAntes == null) {
                 if (s.isEmpty()) {
                     if (cerrado) reiniciar();
@@ -290,13 +299,7 @@ public final class Dictado {
         /** Fija el borrador vivo restante sin resaltado y conserva todo lo dictado. */
         void consolidar(final InputConnection ic) {
             if (!borrador) return;
-            ic.beginBatchEdit();
-            try {
-                if (!borradorTexto.isEmpty()) ic.commitText(borradorTexto, 1);
-                else ic.finishComposingText();
-            } finally {
-                ic.endBatchEdit();
-            }
+            ic.finishComposingText();
             borrador = false;
             borradorTexto = "";
             borradorCorte = -1;
